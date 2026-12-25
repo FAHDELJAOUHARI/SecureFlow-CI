@@ -84,3 +84,35 @@ jobs:
           GITLEAKS_VERSION: "8.30.1"
           GITLEAKS_CONFIG: .gitleaks.toml
           GITLEAKS_ENABLE_COMMENTS: "false"
+
+  trivy:
+    name: Trivy Dependency Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+
+      - name: Create Reports Directory
+        run: mkdir -p reports
+
+      - name: Scan Dependencies
+        run: |
+          trivy fs \
+            --scanners vuln \
+            --skip-dirs .venv \
+            --format json \
+            --output reports/trivy-lockfiles.json \
+            .
+
+      - name: Upload Trivy Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-dependency-report
+          path: reports/trivy-lockfiles.json
+          if-no-files-found: error
