@@ -129,6 +129,29 @@ jobs:
         run: |
           docker build --pull -t secureflow-ci:ci .
 
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+
+      - name: Create Reports Directory
+        run: mkdir -p reports
+
+      - name: Scan Docker Image
+        run: |
+          trivy image \
+            --scanners vuln \
+            --format json \
+            --output reports/trivy-image.json \
+            secureflow-ci:ci
+
+      - name: Upload Docker Image Scan Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-docker-image-report
+          path: reports/trivy-image.json
+          if-no-files-found: error
+
       - name: Run Hardened Container
         run: |
           docker run -d \
