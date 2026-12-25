@@ -1,355 +1,235 @@
-\# SecureFlow-CI
+# SecureFlow-CI
 
-
-
-\*\*A Practical DevSecOps Security Pipeline\*\*
-
-
+**A Practical DevSecOps Security Pipeline**
 
 SecureFlow-CI is a hands-on DevSecOps project designed to integrate security testing into the software development lifecycle.
 
+The project demonstrates how static code analysis, secret detection, dependency scanning, container security assessment, automated testing, and CI automation can help identify security weaknesses before deployment.
 
+## Project Objectives
 
-The project demonstrates how static code analysis, secret detection, dependency scanning, container security assessment, and automated testing can help identify security weaknesses before deployment.
+- Detect security issues in application source code.
+- Identify exposed secrets and sensitive information.
+- Assess third-party dependencies for known vulnerabilities.
+- Analyze Docker images for security weaknesses.
+- Execute automated application tests.
+- Collect security reports and document remediation efforts.
+- Integrate security checks into a CI/CD workflow.
 
-
-
-\## Project Objectives
-
-
-
-\- Detect security issues in application source code.
-
-\- Identify exposed secrets and sensitive information.
-
-\- Assess third-party dependencies for known vulnerabilities.
-
-\- Analyze Docker images for security weaknesses.
-
-\- Execute automated application tests.
-
-\- Collect security reports and document remediation efforts.
-
-\- Integrate security checks into a CI/CD workflow.
-
-
-
-\## Technology Stack
-
-
+## Technology Stack
 
 | Category | Tools |
-
 |---|---|
-
 | Application | Python, Flask |
-
 | Testing | Pytest |
-
 | SAST | Bandit, Semgrep |
-
 | Secret Scanning | Gitleaks |
-
 | SCA | Trivy |
-
 | Containerization | Docker |
-
 | Dependency Management | pip-tools |
+| Version Control | Git, GitHub |
+| CI/CD | GitHub Actions |
 
-| Version Control | Git |
-
-
-
-\## Project Structure
-
-
+## Project Structure
 
 ```text
-
 SecureFlow-CI/
-
 ├── app/
-
 │   └── main.py
-
 ├── tests/
-
-│   └── test\_app.py
-
+│   └── test_app.py
 ├── security/
-
 ├── reports/
-
 ├── .github/
-
 │   └── workflows/
-
+│       └── ci.yml
 ├── Dockerfile
-
 ├── requirements.in
-
 ├── requirements.txt
-
 ├── requirements-dev.in
-
 ├── requirements-dev.txt
-
 ├── .gitignore
-
 ├── .dockerignore
-
 ├── .gitleaks.toml
-
 └── README.md
-
 ```
 
+## Implemented Security Checks
 
+### 1. Static Application Security Testing (SAST)
 
-\## Implemented Security Checks
+**Tools:** Bandit and Semgrep.
 
+Both tools identified an insecure Flask configuration involving binding the application to all network interfaces.
 
+The configuration was corrected by using an environment variable with `127.0.0.1` as the default host for local development.
 
-\### 1. Static Application Security Testing (SAST)
+Subsequent scans reported no findings for the tested configuration.
 
+### 2. Secret Scanning
 
+**Tool:** Gitleaks.
 
-Tools: Bandit and Semgrep.
+Initial filesystem scanning identified potential secret patterns inside the Python virtual environment.
 
+The scanning configuration was subsequently updated to exclude generated environments and reports.
 
+Gitleaks was also integrated into GitHub Actions with full Git history checkout.
 
-A configuration issue involving binding the Flask application to all network interfaces was detected and corrected for local development.
+**Note:** Excluding a path from scanning does not prove that previously detected values were harmless. Potential real secrets must be investigated and rotated if necessary.
 
+### 3. Software Composition Analysis (SCA)
 
-
-\### 2. Secret Scanning
-
-
-
-Tool: Gitleaks.
-
-
-
-Initial scanning identified potential secret patterns inside the Python virtual environment.
-
-
-
-The scanning scope was subsequently configured to exclude generated environments and reports.
-
-
-
-Note: Excluding a path from scanning does not prove that previously detected values were harmless.
-
-
-
-\### 3. Software Composition Analysis (SCA)
-
-
-
-Tool: Trivy.
-
-
+**Tool:** Trivy.
 
 Application dependency lockfiles were scanned for known vulnerabilities.
 
+The scan reported zero vulnerability findings in the scanned application dependency lockfile.
 
+The scan result reflects the vulnerability database and dependency versions available at the time of assessment.
 
-No vulnerability findings were reported in the scanned dependency lockfiles.
+### 4. Container Security
 
+**Tools:** Docker and Trivy.
 
+The Docker image was assessed for vulnerabilities, package composition, and runtime security configuration.
 
-\### 4. Container Security
+Runtime security checks confirmed:
 
+- The application runs as a non-root user (`appuser`).
+- The host port is bound to `127.0.0.1`.
+- The application health endpoint returns HTTP 200.
+- All Linux capabilities were dropped in the hardened test container.
+- `no-new-privileges` was enabled and verified.
+- The effective, permitted, and bounding capability sets were zero in the hardened test container.
 
+Trivy identified unresolved package-level vulnerability findings in the Debian-based container image, as well as separate Python package findings requiring further investigation.
 
-Tools: Docker and Trivy.
+These findings remain documented and have not been declared resolved.
 
+### 5. Container Runtime Hardening
 
+The hardened runtime configuration was tested successfully without breaking the application.
 
-The Docker image was assessed for vulnerabilities and runtime configuration.
+The following Docker options were used:
 
+```powershell
+--cap-drop ALL
+--security-opt no-new-privileges:true
+```
 
+These settings reduce the privileges available to processes inside the container.
 
-Runtime checks confirmed:
+The hardened container successfully returned HTTP 200 from the `/health` endpoint.
 
-\- The application runs as a non-root user.
-
-\- The host port is bound to localhost.
-
-\- The application health endpoint returns HTTP 200.
-
-\- The container uses the expected network configuration.
-
-
-
-Trivy identified unresolved package-level vulnerability findings in the container image. These findings remain documented for further investigation.
-
-
-
-\## Automated Tests
-
-
+## Automated Tests
 
 Run the application tests using:
 
-
-
 ```powershell
-
 python -m pytest -v
-
 ```
-
-
 
 Current test coverage includes:
 
-\- Home endpoint response.
+- Home endpoint response.
+- Health endpoint response.
 
-\- Health endpoint response.
+Current test result: **2 tests passed**.
 
-
-
-\## Run Locally
-
-
+## Run Locally
 
 Install dependencies:
 
-
-
 ```powershell
-
 pip install -r requirements-dev.txt
-
 ```
-
-
 
 Start the application:
 
-
-
 ```powershell
-
 python app/main.py
-
 ```
-
-
 
 Application endpoint:
 
-
-
 `http://127.0.0.1:5000`
-
-
 
 Health endpoint:
 
-
-
 `http://127.0.0.1:5000/health`
 
-
-
-\## Build and Run with Docker
-
-
+## Build and Run with Docker
 
 Build the image:
 
-
-
 ```powershell
-
 docker build -t secureflow-ci:v3 .
-
 ```
 
-
-
-Run the container:
-
-
+Run the container with hardened security options:
 
 ```powershell
-
-docker run -d --rm --name secureflow-test -p 127.0.0.1:5000:5000 secureflow-ci:v3
-
+docker run -d --rm `
+  --name secureflow-test `
+  --cap-drop ALL `
+  --security-opt no-new-privileges:true `
+  -p 127.0.0.1:5000:5000 `
+  secureflow-ci:v3
 ```
-
-
 
 Check application health:
 
-
-
 ```powershell
-
 curl.exe http://127.0.0.1:5000/health
-
 ```
-
-
 
 Stop the container:
 
-
-
 ```powershell
-
 docker stop secureflow-test
-
 ```
 
+## GitHub Actions CI/CD
 
+GitHub Actions is integrated into the project to automate application testing and security scanning.
 
-\## Current Project Status
+The workflow currently includes five jobs:
 
+| Job | Purpose |
+|---|---|
+| Application Tests | Execute automated Pytest tests |
+| Bandit | Perform Python static security analysis |
+| Semgrep | Perform additional static security analysis |
+| Gitleaks | Detect potential exposed secrets |
+| Trivy | Scan dependency lockfiles for known vulnerabilities |
 
+Security reports are uploaded as workflow artifacts where configured.
+
+All five jobs have completed successfully in the validated workflow run.
+
+## Current Project Status
 
 | Component | Status |
-
 |---|---|
-
 | Flask application | Implemented |
-
 | Automated tests | Passing |
-
-| Bandit and Semgrep | Initial scans completed |
-
-| Gitleaks | Initial scans completed |
-
-| Dependency scanning | Completed |
-
-| Docker runtime checks | Completed |
-
+| Bandit and Semgrep | Integrated and tested |
+| Gitleaks | Integrated and tested |
+| Dependency scanning | Integrated and tested |
+| Docker runtime security | Hardened configuration tested |
 | Container vulnerability investigation | Ongoing |
-
-| GitHub Actions CI/CD | Planned |
-
+| GitHub Actions CI/CD | Implemented |
 | Security Dashboard | Planned |
 
+## Limitations
 
+- The Flask development server is used for this educational project and is not intended for production deployment.
+- A clean security scan does not guarantee that an application is completely secure.
+- Container vulnerability findings remain unresolved and require further investigation.
+- Runtime hardening reduces available privileges but does not eliminate all container security risks.
+- The Security Dashboard is planned but has not yet been implemented.
 
-\## Limitations
-
-
-
-\- The Flask development server is used for this educational project and is not intended for production deployment.
-
-\- A clean scan does not guarantee that an application is completely secure.
-
-\- Container vulnerability findings remain unresolved.
-
-\- GitHub Actions integration and the security dashboard are not yet implemented.
-
-
-
-\## Disclaimer
-
-
+## Disclaimer
 
 This project is developed for educational and authorized security-testing purposes.
