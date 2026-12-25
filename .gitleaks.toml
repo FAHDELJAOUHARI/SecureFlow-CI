@@ -1,0 +1,8 @@
+title = "SecureFlow-CI Gitleaks Configuration"
+
+[[allowlists]]
+description = "Ignore Python virtual environment and raw reports"
+paths = [
+    '''(^|/)\.venv/''',
+    '''(^|/)reports/'''
+]
