@@ -1,3 +1,4 @@
+
 name: SecureFlow-CI Pipeline
 
 "on":
@@ -106,16 +107,19 @@ jobs:
           trivy fs \
             --scanners vuln \
             --skip-dirs .venv \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
             --format json \
             --output reports/trivy-lockfiles.json \
             .
 
       - name: Upload Trivy Report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: trivy-dependency-report
           path: reports/trivy-lockfiles.json
-          if-no-files-found: error
+          if-no-files-found: warn
 
   container-security:
     name: Docker Container Security
@@ -141,16 +145,19 @@ jobs:
         run: |
           trivy image \
             --scanners vuln \
+            --severity CRITICAL \
+            --exit-code 1 \
             --format json \
             --output reports/trivy-image.json \
             secureflow-ci:ci
 
       - name: Upload Docker Image Scan Report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: trivy-docker-image-report
           path: reports/trivy-image.json
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Run Hardened Container
         run: |
