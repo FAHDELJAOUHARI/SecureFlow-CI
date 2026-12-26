@@ -1,4 +1,4 @@
-# SecureFlow-CI
+﻿# SecureFlow-CI
 
 **A Practical DevSecOps Security Pipeline**
 
@@ -34,24 +34,24 @@ The project demonstrates how static code analysis, secret detection, dependency 
 
 ```text
 SecureFlow-CI/
-├── app/
-│   └── main.py
-├── tests/
-│   └── test_app.py
-├── security/
-├── reports/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-├── Dockerfile
-├── requirements.in
-├── requirements.txt
-├── requirements-dev.in
-├── requirements-dev.txt
-├── .gitignore
-├── .dockerignore
-├── .gitleaks.toml
-└── README.md
+â”œâ”€â”€ app/
+â”‚   â””â”€â”€ main.py
+â”œâ”€â”€ tests/
+â”‚   â””â”€â”€ test_app.py
+â”œâ”€â”€ security/
+â”œâ”€â”€ reports/
+â”œâ”€â”€ .github/
+â”‚   â””â”€â”€ workflows/
+â”‚       â””â”€â”€ ci.yml
+â”œâ”€â”€ Dockerfile
+â”œâ”€â”€ requirements.in
+â”œâ”€â”€ requirements.txt
+â”œâ”€â”€ requirements-dev.in
+â”œâ”€â”€ requirements-dev.txt
+â”œâ”€â”€ .gitignore
+â”œâ”€â”€ .dockerignore
+â”œâ”€â”€ .gitleaks.toml
+â””â”€â”€ README.md
 ```
 
 ## Implemented Security Checks
@@ -88,20 +88,11 @@ The scan reported zero vulnerability findings in the scanned application depende
 
 The scan result reflects the vulnerability database and dependency versions available at the time of assessment.
 
-### 4. Container Security
+### 4. Container Security Assessment
 
 **Tools:** Docker and Trivy.
 
 The Docker image was assessed for vulnerabilities, package composition, and runtime security configuration.
-
-Runtime security checks confirmed:
-
-- The application runs as a non-root user (`appuser`).
-- The host port is bound to `127.0.0.1`.
-- The application health endpoint returns HTTP 200.
-- All Linux capabilities were dropped in the hardened test container.
-- `no-new-privileges` was enabled and verified.
-- The effective, permitted, and bounding capability sets were zero in the hardened test container.
 
 Trivy identified unresolved package-level vulnerability findings in the Debian-based container image, as well as separate Python package findings requiring further investigation.
 
@@ -109,18 +100,33 @@ These findings remain documented and have not been declared resolved.
 
 ### 5. Container Runtime Hardening
 
-The hardened runtime configuration was tested successfully without breaking the application.
+The Docker image was hardened through several security measures:
 
-The following Docker options were used:
+- The application runs as a non-root user (`appuser`).
+- SUID permissions were removed from `/usr/bin/mount` and `/usr/bin/umount`.
+- The container drops all Linux capabilities using `--cap-drop ALL`.
+- `no-new-privileges` is enabled to prevent processes from gaining additional privileges.
+- The application listens on the container interface required for port mapping.
+- The host port is bound to `127.0.0.1`.
+
+The hardened configuration was validated successfully.
+
+Runtime verification confirmed:
+
+- `uid=1000(appuser)`.
+- `NoNewPrivs: 1`.
+- All capability sets were zero.
+- SUID permissions were removed from the targeted mount utilities.
+- The `/health` endpoint returned HTTP 200.
+
+**Docker runtime security options:**
 
 ```powershell
 --cap-drop ALL
 --security-opt no-new-privileges:true
 ```
 
-These settings reduce the privileges available to processes inside the container.
-
-The hardened container successfully returned HTTP 200 from the `/health` endpoint.
+These measures reduce the container's privilege-escalation attack surface but do not patch vulnerable software packages.
 
 ## Automated Tests
 
@@ -161,10 +167,10 @@ Health endpoint:
 
 ## Build and Run with Docker
 
-Build the image:
+Build the latest image:
 
 ```powershell
-docker build -t secureflow-ci:v3 .
+docker build -t secureflow-ci:v5 .
 ```
 
 Run the container with hardened security options:
@@ -175,7 +181,7 @@ docker run -d --rm `
   --cap-drop ALL `
   --security-opt no-new-privileges:true `
   -p 127.0.0.1:5000:5000 `
-  secureflow-ci:v3
+  secureflow-ci:v5
 ```
 
 Check application health:
@@ -194,7 +200,7 @@ docker stop secureflow-test
 
 GitHub Actions is integrated into the project to automate application testing and security scanning.
 
-The workflow currently includes five jobs:
+The workflow currently includes six jobs:
 
 | Job | Purpose |
 |---|---|
@@ -202,11 +208,12 @@ The workflow currently includes five jobs:
 | Bandit | Perform Python static security analysis |
 | Semgrep | Perform additional static security analysis |
 | Gitleaks | Detect potential exposed secrets |
-| Trivy | Scan dependency lockfiles for known vulnerabilities |
+| Trivy Dependency Scan | Scan application dependencies for known vulnerabilities |
+| Docker Container Security | Build and assess the Docker image and verify runtime security configuration |
 
 Security reports are uploaded as workflow artifacts where configured.
 
-All five jobs have completed successfully in the validated workflow run.
+All six jobs have completed successfully in the validated workflow run.
 
 ## Current Project Status
 
@@ -217,7 +224,7 @@ All five jobs have completed successfully in the validated workflow run.
 | Bandit and Semgrep | Integrated and tested |
 | Gitleaks | Integrated and tested |
 | Dependency scanning | Integrated and tested |
-| Docker runtime security | Hardened configuration tested |
+| Docker runtime security | Hardened and tested |
 | Container vulnerability investigation | Ongoing |
 | GitHub Actions CI/CD | Implemented |
 | Security Dashboard | Planned |

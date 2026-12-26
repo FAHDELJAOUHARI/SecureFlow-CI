@@ -10,6 +10,9 @@ COPY app/ ./app/
 
 RUN useradd --create-home appuser
 
+# Remove unnecessary SUID privileges from mount utilities
+RUN chmod u-s /usr/bin/mount /usr/bin/umount
+
 USER appuser
 
 ENV HOST=0.0.0.0
