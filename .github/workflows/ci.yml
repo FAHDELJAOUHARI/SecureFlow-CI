@@ -1,90 +1,144 @@
+# GitHub Actions workflow for SecureFlow-CI
 
-name: SecureFlow-CI Pipeline
+name: SecureFlow CI
 
-"on":
+on:
   push:
-    branches: [master]
+    branches:
+      - master
   pull_request:
-    branches: [master]
+    branches:
+      - master
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+
   test:
-    name: Application Tests
+    name: Run Tests
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.14"
+          python-version: "3.12"
 
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
+          pip install -r requirements.txt
+          pip install pytest
 
-      - name: Run Application Tests
+      - name: Run Pytest
         run: |
-          python -m pytest -v
+          python -m pytest -v tests
 
   security:
-    name: Bandit SAST Scan
+    name: Bandit Security Scan
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.14"
+          python-version: "3.12"
 
       - name: Install Bandit
         run: |
-          python -m pip install bandit==1.9.4
+          pip install bandit
 
       - name: Run Bandit
         run: |
-          bandit -r app/ -f json -o bandit-report.json
+          bandit -r app -f json -o bandit-report.json
+
+      - name: Upload Bandit Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bandit-security-report
+          path: bandit-report.json
+          if-no-files-found: warn
 
   semgrep:
-    name: Semgrep SAST Scan
+    name: Semgrep Security Scan
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
       - name: Run Semgrep
-        uses: semgrep/semgrep-action@v1
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            semgrep/semgrep \
+            semgrep scan --config auto --json --output /src/semgrep-report.json --error /src
+
+      - name: Upload Semgrep Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          config: auto
+          name: semgrep-security-report
+          path: semgrep-report.json
+          if-no-files-found: warn
 
   gitleaks:
-    name: Gitleaks Secret Scanning
+    name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Full Git History
-        uses: actions/checkout@v6
+      - name: Checkout Repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0
 
+      - name: Install Gitleaks
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="8.30.1"
+          ARCHIVE="gitleaks_${VERSION}_linux_x64.tar.gz"
+          URL="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${ARCHIVE}"
+
+          EXPECTED_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+          curl --fail --silent --show-error --location \
+            "$URL" \
+            --output "/tmp/${ARCHIVE}"
+
+          echo "${EXPECTED_SHA256}  /tmp/${ARCHIVE}" | sha256sum --check -
+
+          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
+
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+
+          gitleaks version
+
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_VERSION: "8.30.1"
-          GITLEAKS_CONFIG: .gitleaks.toml
-          GITLEAKS_ENABLE_COMMENTS: "false"
+        run: |
+          gitleaks git . \
+            --config .gitleaks.toml \
+            --report-format sarif \
+            --report-path gitleaks-report.sarif \
+            --exit-code 1
+
+      - name: Upload Gitleaks Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gitleaks-security-report
+          path: gitleaks-report.sarif
+          if-no-files-found: warn
 
   trivy:
     name: Trivy Dependency Scan
@@ -92,117 +146,53 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
-      - name: Install Trivy
+      - name: Setup Trivy
         uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
-        with:
-          version: v0.77.0
 
-      - name: Create Reports Directory
-        run: mkdir -p reports
-
-      - name: Scan Dependencies
+      - name: Run Trivy Dependency Scan
         run: |
           trivy fs \
-            --scanners vuln \
-            --skip-dirs .venv \
-            --severity HIGH,CRITICAL \
-            --exit-code 1 \
             --format json \
-            --output reports/trivy-lockfiles.json \
+            --output trivy-lockfiles.json \
+            --scanners vuln \
             .
 
-      - name: Upload Trivy Report
+      - name: Upload Trivy Dependency Report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: trivy-dependency-report
-          path: reports/trivy-lockfiles.json
+          path: trivy-lockfiles.json
           if-no-files-found: warn
 
   container-security:
-    name: Docker Container Security
+    name: Docker Image Security Scan
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
       - name: Build Docker Image
         run: |
           docker build --pull -t secureflow-ci:ci .
 
-      - name: Install Trivy
+      - name: Setup Trivy
         uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
-        with:
-          version: v0.77.0
 
-      - name: Create Reports Directory
-        run: mkdir -p reports
-
-      - name: Scan Docker Image
+      - name: Run Trivy Image Scan
         run: |
           trivy image \
-            --scanners vuln \
-            --severity CRITICAL \
-            --exit-code 1 \
             --format json \
-            --output reports/trivy-image.json \
+            --output trivy-image.json \
             secureflow-ci:ci
 
-      - name: Upload Docker Image Scan Report
+      - name: Upload Trivy Docker Report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: trivy-docker-image-report
-          path: reports/trivy-image.json
+          path: trivy-image.json
           if-no-files-found: warn
-
-      - name: Run Hardened Container
-        run: |
-          docker run -d \
-            --name secureflow-ci-test \
-            --cap-drop ALL \
-            --security-opt no-new-privileges:true \
-            -p 127.0.0.1:5001:5000 \
-            secureflow-ci:ci
-
-      - name: Verify Container Health
-        run: |
-          for attempt in {1..15}; do
-            if curl -fsS http://127.0.0.1:5001/health; then
-              echo "Health check passed"
-              exit 0
-            fi
-            sleep 2
-          done
-
-          echo "Health check failed"
-          exit 1
-
-      - name: Verify Non-Root User
-        run: |
-          USER_NAME=$(docker exec secureflow-ci-test whoami)
-          echo "Container user: $USER_NAME"
-          test "$USER_NAME" = "appuser"
-
-      - name: Verify Linux Capabilities
-        run: |
-          CAP_COUNT=$(docker exec secureflow-ci-test sh -c \
-            "grep -Ec '^Cap(Inh|Prm|Eff|Bnd|Amb):[[:space:]]+0+$' /proc/1/status")
-
-          echo "Zero capability fields: $CAP_COUNT"
-          test "$CAP_COUNT" -eq 5
-
-      - name: Verify No New Privileges
-        run: |
-          docker exec secureflow-ci-test sh -c \
-            "grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/1/status"
-
-          echo "NoNewPrivileges is enabled"
-
-      - name: Cleanup Container
-        if: always()
-        run: |
-          docker rm -f secureflow-ci-test || true

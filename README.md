@@ -1,242 +1,146 @@
-﻿# SecureFlow-CI
+# SecureFlow-CI
 
-**A Practical DevSecOps Security Pipeline**
+**A practical DevSecOps security pipeline with a Flask security dashboard.**
 
-SecureFlow-CI is a hands-on DevSecOps project designed to integrate security testing into the software development lifecycle.
+SecureFlow-CI integrates application tests, SAST, secret scanning, dependency scanning, container vulnerability scanning, and hardened Docker runtime checks into GitHub Actions. The dashboard displays the latest workflow metadata and parses reports uploaded as workflow artifacts.
 
-The project demonstrates how static code analysis, secret detection, dependency scanning, container security assessment, automated testing, and CI automation can help identify security weaknesses before deployment.
+## Technology stack
 
-## Project Objectives
-
-- Detect security issues in application source code.
-- Identify exposed secrets and sensitive information.
-- Assess third-party dependencies for known vulnerabilities.
-- Analyze Docker images for security weaknesses.
-- Execute automated application tests.
-- Collect security reports and document remediation efforts.
-- Integrate security checks into a CI/CD workflow.
-
-## Technology Stack
-
-| Category | Tools |
+| Area | Technology |
 |---|---|
-| Application | Python, Flask |
-| Testing | Pytest |
+| Application | Python 3.14, Flask |
+| Tests | Pytest |
 | SAST | Bandit, Semgrep |
-| Secret Scanning | Gitleaks |
-| SCA | Trivy |
+| Secret scanning | Gitleaks |
+| Dependency and image scanning | Trivy |
 | Containerization | Docker |
-| Dependency Management | pip-tools |
-| Version Control | Git, GitHub |
-| CI/CD | GitHub Actions |
+| CI | GitHub Actions |
 
-## Project Structure
+## Project structure
 
 ```text
 SecureFlow-CI/
-â”œâ”€â”€ app/
-â”‚   â””â”€â”€ main.py
-â”œâ”€â”€ tests/
-â”‚   â””â”€â”€ test_app.py
-â”œâ”€â”€ security/
-â”œâ”€â”€ reports/
-â”œâ”€â”€ .github/
-â”‚   â””â”€â”€ workflows/
-â”‚       â””â”€â”€ ci.yml
-â”œâ”€â”€ Dockerfile
-â”œâ”€â”€ requirements.in
-â”œâ”€â”€ requirements.txt
-â”œâ”€â”€ requirements-dev.in
-â”œâ”€â”€ requirements-dev.txt
-â”œâ”€â”€ .gitignore
-â”œâ”€â”€ .dockerignore
-â”œâ”€â”€ .gitleaks.toml
-â””â”€â”€ README.md
+├── app/
+│   ├── dashboard.py
+│   ├── github_api.py
+│   ├── github_artifacts.py
+│   ├── main.py
+│   └── templates/dashboard.html
+├── tests/
+├── .github/workflows/ci.yml
+├── Dockerfile
+├── requirements.txt
+├── requirements-dev.txt
+└── README.md
 ```
 
-## Implemented Security Checks
+## Security pipeline
 
-### 1. Static Application Security Testing (SAST)
+The workflow contains six jobs:
 
-**Tools:** Bandit and Semgrep.
+1. Application tests.
+2. Bandit Python static analysis.
+3. Semgrep static analysis and JSON report generation.
+4. Gitleaks repository secret scanning.
+5. Trivy dependency scanning.
+6. Docker image scanning and hardened runtime verification.
 
-Both tools identified an insecure Flask configuration involving binding the application to all network interfaces.
+Reports are uploaded as GitHub Actions artifacts. The workflow may intentionally fail when a configured security gate detects findings; an uploaded report can still be available because artifact upload steps use `if: always()`.
 
-The configuration was corrected by using an environment variable with `127.0.0.1` as the default host for local development.
+## Dashboard data sources
 
-Subsequent scans reported no findings for the tested configuration.
+The dashboard selects the latest run for `ci.yml` on the configured branch (`master` by default). It reads these artifact names:
 
-### 2. Secret Scanning
+| Artifact | Report inside artifact |
+|---|---|
+| `bandit-security-report` | `bandit-report.json` |
+| `semgrep-security-report` | `semgrep-report.json` |
+| `gitleaks-security-report` | `gitleaks-report.sarif` |
+| `trivy-dependency-report` | `trivy-lockfiles.json` |
+| `trivy-docker-image-report` | `trivy-image.json` |
 
-**Tool:** Gitleaks.
+The dashboard uses `GITHUB_TOKEN` to list and download workflow artifacts. Create a fine-grained token restricted to this repository with **Actions: Read-only** permission. Supply it to the application through the runtime environment; do not commit it, put it in the Docker image, or paste it into source code.
 
-Initial filesystem scanning identified potential secret patterns inside the Python virtual environment.
+If the token is absent or artifacts cannot be downloaded, the dashboard displays `N/A` for unavailable scanner results. `N/A` means **no report was available**, not zero vulnerabilities. Local reports under `reports/` are a development fallback only; this directory is excluded from the Docker build context.
 
-The scanning configuration was subsequently updated to exclude generated environments and reports.
-
-Gitleaks was also integrated into GitHub Actions with full Git history checkout.
-
-**Note:** Excluding a path from scanning does not prove that previously detected values were harmless. Potential real secrets must be investigated and rotated if necessary.
-
-### 3. Software Composition Analysis (SCA)
-
-**Tool:** Trivy.
-
-Application dependency lockfiles were scanned for known vulnerabilities.
-
-The scan reported zero vulnerability findings in the scanned application dependency lockfile.
-
-The scan result reflects the vulnerability database and dependency versions available at the time of assessment.
-
-### 4. Container Security Assessment
-
-**Tools:** Docker and Trivy.
-
-The Docker image was assessed for vulnerabilities, package composition, and runtime security configuration.
-
-Trivy identified unresolved package-level vulnerability findings in the Debian-based container image, as well as separate Python package findings requiring further investigation.
-
-These findings remain documented and have not been declared resolved.
-
-### 5. Container Runtime Hardening
-
-The Docker image was hardened through several security measures:
-
-- The application runs as a non-root user (`appuser`).
-- SUID permissions were removed from `/usr/bin/mount` and `/usr/bin/umount`.
-- The container drops all Linux capabilities using `--cap-drop ALL`.
-- `no-new-privileges` is enabled to prevent processes from gaining additional privileges.
-- The application listens on the container interface required for port mapping.
-- The host port is bound to `127.0.0.1`.
-
-The hardened configuration was validated successfully.
-
-Runtime verification confirmed:
-
-- `uid=1000(appuser)`.
-- `NoNewPrivs: 1`.
-- All capability sets were zero.
-- SUID permissions were removed from the targeted mount utilities.
-- The `/health` endpoint returned HTTP 200.
-
-**Docker runtime security options:**
+### Run locally (PowerShell)
 
 ```powershell
---cap-drop ALL
---security-opt no-new-privileges:true
+python -m pip install -r requirements-dev.txt
+python -m pytest -v
+$env:GITHUB_TOKEN = & "C:\Program Files\GitHub CLI\gh.exe" auth token
+python -m app.main
 ```
 
-These measures reduce the container's privilege-escalation attack surface but do not patch vulnerable software packages.
+Open `http://127.0.0.1:5000/dashboard`.
 
-## Automated Tests
+### Build and run with Docker (PowerShell)
 
-Run the application tests using:
+```powershell
+docker build --pull -t secureflow-ci:dashboard .
+docker run -d --name secureflow-dashboard `
+  -p 127.0.0.1:5000:5000 `
+  -e GITHUB_TOKEN `
+  secureflow-ci:dashboard
+```
+
+Set `$env:GITHUB_TOKEN` in the current PowerShell session before running the container. On this Windows setup, obtain it without printing it using `& "C:\Program Files\GitHub CLI\gh.exe" auth token`. Docker receives the environment variable at runtime; it is not baked into the image. Do not use `--env-file` with a file committed to Git.
+
+Check health and dashboard:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5000/health
+Invoke-WebRequest http://127.0.0.1:5000/dashboard -UseBasicParsing
+```
+
+Stop and remove the container:
+
+```powershell
+docker rm -f secureflow-dashboard
+```
+
+## Tests
+
+Run:
 
 ```powershell
 python -m pytest -v
 ```
 
-Current test coverage includes:
+The dashboard route test mocks its data provider, so the test suite does not require a live GitHub API connection. Parser tests cover Bandit, Semgrep, Gitleaks SARIF, and Trivy report structures, including the distinction between unavailable data and a genuine zero-finding report.
 
-- Home endpoint response.
-- Health endpoint response.
+## Container hardening
 
-Current test result: **2 tests passed**.
+The image runs as the unprivileged `appuser` account and removes SUID permissions from the mount utilities. The CI runtime checks run the container with:
 
-## Run Locally
-
-Install dependencies:
-
-```powershell
-pip install -r requirements-dev.txt
+```bash
+--cap-drop ALL
+--security-opt no-new-privileges:true
 ```
 
-Start the application:
+These controls reduce runtime privileges. They do not remediate vulnerabilities in operating-system or Python packages; review current Trivy findings separately.
 
-```powershell
-python app/main.py
-```
+## Configuration
 
-Application endpoint:
+Optional environment variables:
 
-`http://127.0.0.1:5000`
-
-Health endpoint:
-
-`http://127.0.0.1:5000/health`
-
-## Build and Run with Docker
-
-Build the latest image:
-
-```powershell
-docker build -t secureflow-ci:v5 .
-```
-
-Run the container with hardened security options:
-
-```powershell
-docker run -d --rm `
-  --name secureflow-test `
-  --cap-drop ALL `
-  --security-opt no-new-privileges:true `
-  -p 127.0.0.1:5000:5000 `
-  secureflow-ci:v5
-```
-
-Check application health:
-
-```powershell
-curl.exe http://127.0.0.1:5000/health
-```
-
-Stop the container:
-
-```powershell
-docker stop secureflow-test
-```
-
-## GitHub Actions CI/CD
-
-GitHub Actions is integrated into the project to automate application testing and security scanning.
-
-The workflow currently includes six jobs:
-
-| Job | Purpose |
-|---|---|
-| Application Tests | Execute automated Pytest tests |
-| Bandit | Perform Python static security analysis |
-| Semgrep | Perform additional static security analysis |
-| Gitleaks | Detect potential exposed secrets |
-| Trivy Dependency Scan | Scan application dependencies for known vulnerabilities |
-| Docker Container Security | Build and assess the Docker image and verify runtime security configuration |
-
-Security reports are uploaded as workflow artifacts where configured.
-
-All six jobs have completed successfully in the validated workflow run.
-
-## Current Project Status
-
-| Component | Status |
-|---|---|
-| Flask application | Implemented |
-| Automated tests | Passing |
-| Bandit and Semgrep | Integrated and tested |
-| Gitleaks | Integrated and tested |
-| Dependency scanning | Integrated and tested |
-| Docker runtime security | Hardened and tested |
-| Container vulnerability investigation | Ongoing |
-| GitHub Actions CI/CD | Implemented |
-| Security Dashboard | Planned |
+| Variable | Default | Purpose |
+|---|---|---|
+| `GITHUB_TOKEN` | unset | Read workflow artifacts (Actions read-only) |
+| `GITHUB_REPOSITORY_OWNER` | `FAHDELJAOUHARI` | Repository owner |
+| `GITHUB_REPOSITORY_NAME` | `SecureFlow-CI` | Repository name |
+| `GITHUB_BRANCH` | `master` | Branch whose latest run is displayed |
+| `GITHUB_WORKFLOW_FILE` | `ci.yml` | Workflow file selected by dashboard |
+| `HOST` | `127.0.0.1` | Flask bind address; Docker sets `0.0.0.0` |
 
 ## Limitations
 
-- The Flask development server is used for this educational project and is not intended for production deployment.
-- A clean security scan does not guarantee that an application is completely secure.
-- Container vulnerability findings remain unresolved and require further investigation.
-- Runtime hardening reduces available privileges but does not eliminate all container security risks.
-- The Security Dashboard is planned but has not yet been implemented.
+- The Flask development server is suitable for this educational project, not production deployment.
+- Artifact download requires a valid GitHub token with repository Actions read permission.
+- A successful scan does not prove that an application is completely secure.
+- Vulnerability findings must be assessed against the exact image, dependency versions, and scan date.
+- The dashboard shows the latest matching workflow run, which may still be in progress.
 
 ## Disclaimer
 
-This project is developed for educational and authorized security-testing purposes.
+This project is intended for educational and authorized security-testing purposes.

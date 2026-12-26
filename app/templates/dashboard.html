@@ -1,0 +1,415 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureFlow-CI | Security Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: auto;
+            padding: 30px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 35px;
+        }
+
+        .brand h1 {
+            font-size: 27px;
+            color: #38bdf8;
+        }
+
+        .brand p {
+            color: #94a3b8;
+            margin-top: 8px;
+        }
+
+        .status, .badge {
+            padding: 7px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status, .available, .success {
+            background: #123b30;
+            color: #4ade80;
+            border: 1px solid #166534;
+        }
+
+        .missing, .warning {
+            background: #422006;
+            color: #fbbf24;
+        }
+
+        .section-title {
+            font-size: 19px;
+            margin: 30px 0 18px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 18px;
+        }
+
+        .card, .severity {
+            background: #151f32;
+            border: 1px solid #26354d;
+            border-radius: 12px;
+            padding: 22px;
+        }
+
+        .card p {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .number {
+            font-size: 34px;
+            font-weight: bold;
+            margin: 15px 0 8px;
+        }
+
+        .green { color: #4ade80; }
+        .red { color: #f87171; }
+        .blue { color: #38bdf8; }
+        .orange { color: #fb923c; }
+        .purple { color: #c084fc; }
+
+        .scanner-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .scanner-table th,
+        .scanner-table td {
+            padding: 16px;
+            text-align: left;
+            border-bottom: 1px solid #26354d;
+        }
+
+        .scanner-table th {
+            color: #94a3b8;
+            font-size: 13px;
+        }
+
+        .scanner-table td {
+            font-size: 14px;
+        }
+
+        .severity-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+
+        .severity h3 {
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        .severity strong {
+            display: block;
+            font-size: 28px;
+            margin-top: 12px;
+        }
+
+        .critical { color: #f87171; }
+        .high { color: #fb923c; }
+        .medium { color: #facc15; }
+        .low { color: #38bdf8; }
+        .unknown { color: #a78bfa; }
+
+        .github-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+
+        .github-card {
+            background: #151f32;
+            border: 1px solid #26354d;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .github-card p {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .github-card strong {
+            font-size: 19px;
+            overflow-wrap: anywhere;
+        }
+
+        .github-link {
+            display: inline-block;
+            color: #38bdf8;
+            text-decoration: none;
+            margin-top: 15px;
+        }
+
+        .github-link:hover {
+            text-decoration: underline;
+        }
+
+        .artifact-name {
+            color: #e2e8f0;
+            font-weight: bold;
+        }
+
+        .footer {
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+            margin-top: 45px;
+            padding: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .container { padding: 18px; }
+
+            .scanner-table th,
+            .scanner-table td {
+                padding: 10px 6px;
+                font-size: 12px;
+            }
+
+            .number { font-size: 28px; }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <div class="brand">
+            <h1>SecureFlow-CI</h1>
+            <p>DevSecOps Security Monitoring Dashboard</p>
+        </div>
+
+        <div class="status">● Security Dashboard Active</div>
+    </header>
+
+    <h2 class="section-title">Security Overview</h2>
+
+    <div class="cards">
+        <div class="card">
+            <p>Bandit Findings</p>
+            <div class="number green">{% if scans.bandit.status == "AVAILABLE" %}{{ scans.bandit.total }}{% else %}N/A{% endif %}</div>
+            <p>Python SAST</p>
+        </div>
+
+        <div class="card">
+            <p>Semgrep Findings</p>
+            <div class="number green">{% if scans.semgrep.status == "AVAILABLE" %}{{ scans.semgrep.total }}{% else %}N/A{% endif %}</div>
+            <p>Static Analysis</p>
+        </div>
+
+        <div class="card">
+            <p>Secret Findings</p>
+            <div class="number green">{% if scans.gitleaks.status == "AVAILABLE" %}{{ scans.gitleaks.total }}{% else %}N/A{% endif %}</div>
+            <p>Gitleaks Scanner</p>
+        </div>
+
+        <div class="card">
+            <p>Dependency Vulnerabilities</p>
+            <div class="number blue">{% if scans.dependencies.status == "AVAILABLE" %}{{ scans.dependencies.total }}{% else %}N/A{% endif %}</div>
+            <p>Trivy Filesystem Scan</p>
+        </div>
+
+        <div class="card">
+            <p>Docker Vulnerabilities</p>
+            <div class="number orange">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.total }}{% else %}N/A{% endif %}</div>
+            <p>Trivy Image Scan</p>
+        </div>
+    </div>
+
+    <h2 class="section-title">GitHub Actions Monitoring</h2>
+
+    {% if github.status == "AVAILABLE" %}
+
+    <div class="github-grid">
+        <div class="github-card">
+            <p>Workflow</p>
+            <strong>{{ github.workflow }}</strong>
+        </div>
+
+        <div class="github-card">
+            <p>Execution Status</p>
+            {% if github.conclusion == "success" %}
+                <span class="badge success">SUCCESS</span>
+            {% elif github.run_status != "completed" %}
+                <span class="badge warning">{{ github.run_status | upper }}</span>
+            {% else %}
+                <span class="badge missing">
+                    {{ github.conclusion | upper }}
+                </span>
+            {% endif %}
+        </div>
+
+        <div class="github-card">
+            <p>Run ID</p>
+            <strong>{{ github.run_id }}</strong>
+        </div>
+
+        <div class="github-card">
+            <p>Execution Date (UTC)</p>
+            <strong>{{ github.created_at }}</strong>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Workflow Artifacts</h3>
+        {% if github.artifacts_status == "UNAVAILABLE" %}
+        <p class="warning" style="margin-top: 12px; padding: 10px;">{{ github.artifacts_error }}</p>
+        {% endif %}
+
+        <table class="scanner-table">
+            <thead>
+                <tr>
+                    <th>Artifact</th>
+                    <th>Size</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for artifact in github.artifacts %}
+                <tr>
+                    <td class="artifact-name">{{ artifact.name }}</td>
+                    <td>{{ "%.2f"|format(artifact.size / 1024) }} KB</td>
+                    <td>
+                        {% if artifact.expired %}
+                            <span class="badge missing">EXPIRED</span>
+                        {% else %}
+                            <span class="badge available">AVAILABLE</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ artifact.created_at }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4">No artifacts found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <a class="github-link"
+           href="{{ github.url }}"
+           target="_blank"
+           rel="noopener noreferrer">
+            View Workflow Run on GitHub →
+        </a>
+    </div>
+
+    {% else %}
+
+    <div class="card">
+        <span class="badge missing">GITHUB UNAVAILABLE</span>
+        <p style="margin-top: 15px;">{{ github.error }}</p>
+    </div>
+
+    {% endif %}
+
+    <h2 class="section-title">Scanner Status</h2>
+
+    <div class="card">
+        <table class="scanner-table">
+            <thead>
+                <tr>
+                    <th>Security Tool</th>
+                    <th>Status</th>
+                    <th>Findings</th>
+                    <th>Source</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for name, scan in scans.items() %}
+                <tr>
+                    <td>{{ name | upper }}</td>
+                    <td>
+                        {% if scan.status == "AVAILABLE" %}
+                            <span class="badge available">AVAILABLE</span>
+                        {% else %}
+                            <span class="badge missing">NOT AVAILABLE</span>
+                        {% endif %}
+                    </td>
+                    <td>{% if scan.status == "AVAILABLE" %}{{ scan.total }}{% else %}N/A{% endif %}</td>
+                    <td>{{ scan.source | replace("_", " ") }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="section-title">Docker Vulnerability Breakdown</h2>
+
+    <div class="severity-grid">
+        <div class="severity">
+            <h3>CRITICAL</h3>
+            <strong class="critical">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.severities.CRITICAL }}{% else %}N/A{% endif %}</strong>
+        </div>
+
+        <div class="severity">
+            <h3>HIGH</h3>
+            <strong class="high">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.severities.HIGH }}{% else %}N/A{% endif %}</strong>
+        </div>
+
+        <div class="severity">
+            <h3>MEDIUM</h3>
+            <strong class="medium">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.severities.MEDIUM }}{% else %}N/A{% endif %}</strong>
+        </div>
+
+        <div class="severity">
+            <h3>LOW</h3>
+            <strong class="low">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.severities.LOW }}{% else %}N/A{% endif %}</strong>
+        </div>
+
+        <div class="severity">
+            <h3>UNKNOWN</h3>
+            <strong class="unknown">{% if scans.docker.status == "AVAILABLE" %}{{ scans.docker.severities.UNKNOWN }}{% else %}N/A{% endif %}</strong>
+        </div>
+    </div>
+
+    <div class="footer">
+        SecureFlow-CI | DevSecOps Security Monitoring
+        <br>
+        Security findings are loaded from the latest GitHub Actions artifacts when available.
+        <br>
+        Local reports are used only as a development fallback; N/A means no report was available.
+    </div>
+
+</div>
+</body>
+</html>
